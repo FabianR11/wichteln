@@ -91,6 +91,8 @@ select option{color:#111}
 .geschenk.auf .schleife{transform:translate(46px,-90px) rotate(28deg);opacity:0}
 .name{font-family:var(--display);font-size:clamp(2.3rem,10vw,4rem);color:var(--kerze);line-height:1.05;text-align:center;animation:kommt .9s cubic-bezier(.2,1.5,.4,1)}
 @keyframes kommt{from{transform:scale(.3);opacity:0}}
+details{background:rgba(245,242,234,.07);border-radius:10px;padding:8px 14px;margin-bottom:8px}
+summary{cursor:pointer;font-weight:700}
 /* Verwaltung */
 table{width:100%;border-collapse:collapse}
 .tabelle{overflow-x:auto}
@@ -230,7 +232,10 @@ const demo = {
 };
 function demoState() {
   const cfg = demo.config, ps = demo.people;
+  const nm = id => (ps.find(p => p.id === id) || {}).name || "?", vj = new Date().getFullYear();
+  const alt = (jahr, kette) => ({ year: jahr, pairs: kette.map((g, i) => ({ gid: "p" + g, g: nm("p" + g), rid: "p" + kette[(i + 1) % kette.length], r: nm("p" + kette[(i + 1) % kette.length]) })) });
   if (demoRolle === "admin") return { role: "admin", phase: demo.phase, drawnAt: demo.drawnAt, config: cfg, blocks: demo.blocks,
+    history: [alt(vj - 1, [1, 3, 5, 7, 9, 11, 2, 4, 6, 8, 10]), alt(vj - 2, [1, 3, 6, 9, 2, 5, 7, 11, 4, 8, 10])],
     people: ps.map(p => ({ id: p.id, name: p.name, email: p.email, phone: p.phone || "", wa: p.phone ? "https://wa.me/43" + p.phone.replace(/\D/g, "").replace(/^0/, "") + "?text=" + encodeURIComponent("Hallo " + p.name + "! Du bist beim Wichteln dabei. Dein persönlicher Link (bitte nicht weiterleiten): https://beispiel.at/wichteln/#demo") : "", group: p.group, status: p.status, hasWish: !!p.wish, invitedAt: p.invitedAt, remindedAt: p.remindedAt })) };
   const ich = ps[2], z = ps.find(p => p.id === demo.targets[ich.id]);
   return { role: "person", phase: demo.phase, config: cfg, me: { name: ich.name, status: ich.status, wish: ich.wish },
@@ -392,8 +397,31 @@ function ansichtAdmin(s) {
         !los && h("button", { class: "zweit", "data-sauber": "", disabled: geaendert, onclick: () => tu("check") }, "Geht die Auslosung auf?"),
         !los && h("button", { class: "rot", "data-sauber": "", disabled: geaendert, onclick: () => { frage = { text: "Jetzt auslosen? Jede Person bekommt sofort eine Mail mit ihrem Wichtel. Namen, Paare und Sperren sind danach fest.", knopf: "Ja, auslosen", ja: () => tu("draw") }; zeige(); } }, "Auslosung starten"),
         los && h("button", { class: "zweit", onclick: () => { frage = { text: "Auslosung wirklich zurücksetzen? Alle Zuteilungen werden gelöscht, danach musst du neu auslosen. Nur für Probeläufe gedacht.", knopf: "Zurücksetzen", ja: async () => { await tu("reset"); entwurf = null; zeige(); } }; zeige(); } }, "Auslosung zurücksetzen"),
-        h("button", { class: "zweit", "data-sauber": "", disabled: geaendert, onclick: () => { frage = { text: "Neue Runde für dieses Jahr beginnen? Zusagen, Wunschzettel und die alte Auslosung werden geleert. Namen, Adressen, Paare und Sperren bleiben. Danach schickst du die Einladungen neu.", knopf: "Neue Runde beginnen", ja: async () => { await tu("newRound"); entwurf = null; zeige(); } }; zeige(); } }, "Neue Runde beginnen")))];
+        h("button", { class: "zweit", "data-sauber": "", disabled: geaendert, onclick: () => { frage = { text: "Neue Runde für dieses Jahr beginnen? Zusagen, Wunschzettel und die alte Auslosung werden geleert. Namen, Adressen, Paare und Sperren bleiben. Danach schickst du die Einladungen neu.", knopf: "Neue Runde beginnen", ja: async () => { await tu("newRound"); entwurf = null; zeige(); } }; zeige(); } }, "Neue Runde beginnen"))),
+    verlaufKarte(s, e, los)];
   return teile;
+}
+
+function verlaufKarte(s, e, los) {
+  const hist = s.history || [];
+  if (!hist.length) return h("div", { class: "karte" }, h("h2", {}, "Frühere Jahre"),
+    h("p", { class: "hinweis" }, "Nach dem 31. Dezember steht hier, wer wen hatte. Bis dahin bleibt die Auslosung geheim, auch für dich."));
+  const z = {};
+  hist.forEach(y => y.pairs.forEach(p => { const k = [p.gid, p.rid].sort().join("|");
+    (z[k] = z[k] || { a: p.g, b: p.r, ids: [p.gid, p.rid], jahre: [] }).jahre.push(y.year); }));
+  const oft = Object.values(z).filter(x => x.jahre.length > 1).sort((a, b) => b.jahre.length - a.jahre.length);
+  const gibt = id => e.people.some(p => p.id === id), gesperrt = x => e.blocks.some(b => b.includes(x.ids[0]) && b.includes(x.ids[1]));
+  return h("div", { class: "karte" }, h("h2", {}, "Frühere Jahre"),
+    h("p", { class: "hinweis" }, "Nur du siehst das. Das laufende Jahr erscheint erst nach dem 31. Dezember."),
+    hist.map(y => h("details", {}, h("summary", {}, y.year + " · " + y.pairs.length + " Wichtel"),
+      h("ul", { class: "wliste" }, y.pairs.map(p => h("li", {}, p.g + " beschenkte " + p.r))))),
+    h("h2", { style: "margin-top:18px;font-size:1.25rem" }, "Wer hatte sich schon öfter?"),
+    oft.length ? oft.map(x => h("div", { class: "reihe", style: "margin-bottom:6px" },
+        h("span", {}, x.a + " und " + x.b + ": " + x.jahre.length + " Mal (" + [...new Set(x.jahre)].sort().join(", ") + ")"),
+        gesperrt(x) ? h("span", { class: "pille ok" }, "heuer gesperrt")
+          : !los && gibt(x.ids[0]) && gibt(x.ids[1]) && h("button", { class: "zweit klein", onclick: () => { e.blocks.push(x.ids.slice()); geaendert = true; zeige(); } }, "Heuer sperren")))
+      : h("p", { class: "hinweis" }, "Bisher hatte sich niemand doppelt."),
+    h("p", { class: "hinweis", style: "margin-top:10px" }, "Die Auslosung vermeidet von selbst, dass jemand dieselbe Person wie im Vorjahr zieht."));
 }
 
 /* ---------- Anzeige ---------- */
