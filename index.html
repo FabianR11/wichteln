@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Familien-Wichteln</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Berkshire+Swash&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout: Winternacht mit Schneefall, eine schmale Spalte, Glas-Karten und ein Wunschzettel aus Papier */
+  --nacht:#0f2238; --nacht2:#1b3a5c; --tanne:#1f4d3d; --kerze:#f3c56d; --beere:#c2334a;
+  --schnee:#f5f2ea; --papier:#f8f0df; --tinte:#2b2a33; --ok:#6fcf97; --warn:#f0a24a; --leise:#b9c6d6;
+  --display:'Berkshire Swash', Georgia, 'Times New Roman', serif;
+  --body:'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{background:#27506f}
+html,body{margin:0;min-height:100%}
+body{min-height:100vh;background:linear-gradient(180deg,var(--nacht) 0%,var(--nacht2) 70%,#27506f 100%);color:var(--schnee);
+  font-family:var(--body);font-size:17px;line-height:1.5;overflow-x:hidden}
+#schnee{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.wald{position:fixed;left:0;right:0;bottom:0;height:150px;z-index:0;pointer-events:none}
+.wald svg{width:100%;height:100%;display:block}
+.lichter{position:fixed;top:0;left:0;right:0;height:26px;display:flex;justify-content:space-around;z-index:1;pointer-events:none;
+  border-top:2px solid rgba(0,0,0,.35)}
+.lichter i{width:10px;height:14px;border-radius:50% 50% 50% 50%/40% 40% 60% 60%;margin-top:4px;animation:blink 2.6s infinite ease-in-out}
+.lichter i:nth-child(3n){background:var(--kerze);box-shadow:0 0 12px var(--kerze)}
+.lichter i:nth-child(3n+1){background:var(--beere);box-shadow:0 0 12px var(--beere);animation-delay:.9s}
+.lichter i:nth-child(3n+2){background:var(--ok);box-shadow:0 0 12px var(--ok);animation-delay:1.7s}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+main{position:relative;z-index:2;max-width:860px;margin:0 auto;padding:56px 16px 190px;display:flex;flex-direction:column;gap:20px}
+main.breit{max-width:1240px}
+td.stand{white-space:nowrap}
+a.wa{display:inline-block;background:#25d366;color:#06301a;font-weight:700;font-size:.88rem;text-decoration:none;border-radius:10px;padding:6px 11px;white-space:nowrap}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(2rem,7vw,3.1rem);line-height:1.1;margin:0;text-wrap:balance;color:var(--kerze);
+  text-shadow:0 2px 18px rgba(243,197,109,.35)}
+h2{font-family:var(--display);font-weight:400;font-size:1.55rem;margin:0 0 8px;text-wrap:balance}
+p{margin:0 0 10px}
+.kopf{display:flex;flex-direction:column;gap:8px;text-align:left}
+.count{color:var(--leise)} .count b{color:var(--schnee);font-variant-numeric:tabular-nums}
+.karte{background:rgba(12,26,44,.72);border:1px solid rgba(245,242,234,.16);border-radius:14px;padding:20px;backdrop-filter:blur(4px)}
+.fakten{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 4px;padding:0;list-style:none}
+.fakten li{background:rgba(245,242,234,.09);border-radius:999px;padding:5px 14px}
+.fakten b{color:var(--kerze)}
+.reihe{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,.knopf{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 18px;cursor:pointer;background:var(--kerze);color:#2a1d05}
+button.zweit{background:transparent;color:var(--schnee);border:1.5px solid rgba(245,242,234,.45)}
+button.rot{background:var(--beere);color:#fff}
+button.klein{padding:6px 11px;font-size:.88rem}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+a{color:var(--kerze)}
+label{display:block;font-weight:700;margin:12px 0 4px;font-size:.95rem}
+input,textarea,select{font:inherit;width:100%;min-width:0;padding:9px 11px;border-radius:8px;border:1.5px solid rgba(245,242,234,.3);
+  background:rgba(245,242,234,.08);color:var(--schnee)}
+select option{color:#111}
+.hinweis{color:var(--leise);font-size:.93rem}
+.meldung{border-left:4px solid var(--ok);background:rgba(111,207,151,.12);padding:10px 14px;border-radius:0 10px 10px 0}
+.meldung.fehler{border-color:var(--beere);background:rgba(194,51,74,.18)}
+.meldung.warn{border-color:var(--warn);background:rgba(240,162,74,.14)}
+/* Wunschzettel aus Papier */
+.brief{background:var(--papier);color:var(--tinte);border-radius:4px;padding:26px 22px 22px;box-shadow:0 14px 34px rgba(0,0,0,.4);
+  background-image:repeating-linear-gradient(transparent 0 33px,rgba(43,42,51,.09) 33px 34px);transform:rotate(-.6deg);position:relative}
+.brief::before{content:"";position:absolute;top:-9px;left:50%;width:74px;height:22px;margin-left:-37px;background:rgba(194,51,74,.75);transform:rotate(-2deg)}
+.brief h2{color:var(--beere)}
+.brief input,.brief textarea{background:rgba(255,255,255,.6);color:var(--tinte);border-color:rgba(43,42,51,.25)}
+.brief .hinweis{color:#6a6258}
+.brief a{color:#8e1f33}
+.brief button.zweit{color:var(--tinte);border-color:rgba(43,42,51,.4)}
+.brief.fliegt{animation:fliegt 1.1s ease-in forwards}
+@keyframes fliegt{to{transform:translateY(-120vh) rotate(14deg) scale(.5);opacity:0}}
+.wunsch{display:grid;grid-template-columns:1.4fr 1fr;gap:8px;margin-bottom:8px}
+@media(max-width:520px){.wunsch{grid-template-columns:1fr}}
+.wliste{margin:6px 0 12px;padding-left:22px} .wliste li{margin-bottom:6px;overflow-wrap:anywhere}
+.sterne{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sterne span{width:22px;height:22px;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);background:rgba(245,242,234,.2)}
+.sterne span.an{background:var(--kerze)}
+/* Geschenk */
+.buehne{display:flex;flex-direction:column;align-items:center;gap:14px;padding:26px 16px}
+.geschenk{position:relative;width:170px;height:170px;background:none;padding:0;border-radius:8px}
+.geschenk .box{position:absolute;left:10px;right:10px;bottom:0;height:112px;background:var(--beere);border-radius:6px;box-shadow:inset 0 -14px 0 rgba(0,0,0,.14)}
+.geschenk .box::after,.geschenk .deckel::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:26px;margin-left:-13px;background:var(--kerze)}
+.geschenk .deckel{position:absolute;left:0;right:0;top:34px;height:34px;background:#d6455c;border-radius:6px;transition:transform .7s cubic-bezier(.3,1.4,.5,1),opacity .7s}
+.geschenk .schleife{position:absolute;top:6px;left:50%;width:74px;height:32px;margin-left:-37px;transition:transform .7s,opacity .7s;
+  background:radial-gradient(circle at 25% 60%,var(--kerze) 0 15px,transparent 16px),radial-gradient(circle at 75% 60%,var(--kerze) 0 15px,transparent 16px)}
+.geschenk:not(.auf){animation:wackel 2.4s infinite}
+@keyframes wackel{0%,86%,100%{transform:rotate(0)}89%{transform:rotate(-4deg)}93%{transform:rotate(4deg)}97%{transform:rotate(-2deg)}}
+.geschenk.auf .deckel{transform:translate(46px,-78px) rotate(28deg);opacity:0}
+.geschenk.auf .schleife{transform:translate(46px,-90px) rotate(28deg);opacity:0}
+.name{font-family:var(--display);font-size:clamp(2.3rem,10vw,4rem);color:var(--kerze);line-height:1.05;text-align:center;animation:kommt .9s cubic-bezier(.2,1.5,.4,1)}
+@keyframes kommt{from{transform:scale(.3);opacity:0}}
+/* Verwaltung */
+table{width:100%;border-collapse:collapse}
+.tabelle{overflow-x:auto}
+th{text-align:left;font-size:.85rem;color:var(--leise);padding:4px 6px}
+td{padding:4px 6px;vertical-align:middle}
+td input{min-width:110px}
+.pille{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.82rem;font-weight:700;white-space:nowrap}
+.pille.ok{background:rgba(111,207,151,.22);color:var(--ok)} .pille.warn{background:rgba(240,162,74,.2);color:var(--warn)}
+.pille.aus{background:rgba(245,242,234,.12);color:var(--leise)} .pille.nein{background:rgba(194,51,74,.28);color:#ff9fb0}
+.ampel{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:6px}
+.ampel div{background:rgba(245,242,234,.08);border-radius:10px;padding:10px 12px}
+.ampel b{display:block;font-size:1.7rem;font-variant-numeric:tabular-nums;color:var(--kerze)}
+.demo{position:sticky;top:26px;z-index:5;background:#3a2a55;border:1px solid #6d58a0;border-radius:10px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.9rem}
+.demo button{background:#6d58a0;color:#fff}
+.demo button.an{background:var(--kerze);color:#2a1d05}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="schnee" aria-hidden="true"></canvas>
+<div class="lichter" aria-hidden="true" id="lichter"></div>
+<div class="wald" aria-hidden="true"><svg viewBox="0 0 1200 150" preserveAspectRatio="none">
+  <path d="M0 150V96c120-34 260-40 420-14 150 24 250 20 380-6 150-30 280-22 400 14v60z" fill="#e9eef3"/>
+  <g fill="#1f4d3d"><path d="M90 104l26-58 26 58zM98 84l18-44 18 44z"/><path d="M190 96l20-46 20 46zM196 80l14-36 14 36z"/>
+  <path d="M960 92l30-66 30 66zM969 70l21-52 21 52z"/><path d="M1070 104l22-50 22 50zM1077 86l15-38 15 38z"/><path d="M620 88l18-40 18 40zM625 74l13-32 13 32z"/></g>
+  <path d="M0 150v-30c200-22 380-20 600-4s420 14 600-8v42z" fill="#f5f2ea"/></svg></div>
+<main id="app"><div class="karte">Einen Moment, die Wichtel suchen deine Einladung …</div></main>
+
+<script>
+/* ============================================================
+   EINSTELLUNG: Hier die Web-App-Adresse des Google-Scripts eintragen.
+   Bleibt sie leer, läuft die Seite als Demo ohne echte Daten.
+   ============================================================ */
+const API_URL = "";
+
+const KEY = decodeURIComponent(location.hash.replace(/^#/, ""));
+const DEMO = !API_URL || KEY === "demo";
+let state = null, meldung = null, demoRolle = "gast";
+
+/* ---------- kleine Helfer ---------- */
+function h(tag, attrs, ...kinder) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kinder.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return el;
+}
+const $ = id => document.getElementById(id);
+function datumText(iso) {
+  const d = new Date(iso + "T12:00:00");
+  return isNaN(d) ? iso : d.toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long" });
+}
+function tageBis(iso) {
+  const d = new Date(iso + "T00:00:00"), h0 = new Date(); h0.setHours(0, 0, 0, 0);
+  return isNaN(d) ? null : Math.round((d - h0) / 864e5);
+}
+function sichererLink(u) { return typeof u === "string" && /^https:\/\//i.test(u.trim()) ? u.trim() : null; }
+
+/* ---------- Auslosung (gleiche Funktion wie im Google-Script) ---------- */
+function drawPairs(ids, verboten, ohneGegenseitig) {
+  const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const darf = (g, r) => g !== r && !verboten[g + ">" + r];
+  const geber = mix(ids.slice()).sort((a, b) => ids.filter(r => darf(a, r)).length - ids.filter(r => darf(b, r)).length);
+  const ziel = {}, vergeben = {}; let schritte = 0;
+  function weiter(i) {
+    if (i === geber.length) return true;
+    if (++schritte > 200000) return false;
+    const g = geber[i];
+    for (const r of mix(ids.filter(r => !vergeben[r] && darf(g, r) && !(ohneGegenseitig && ziel[r] === g)))) {
+      ziel[g] = r; vergeben[r] = 1;
+      if (weiter(i + 1)) return true;
+      delete ziel[g]; delete vergeben[r];
+    }
+    return false;
+  }
+  return weiter(0) ? ziel : null;
+}
+function verbotenAus(people, blocks) {
+  const v = {};
+  for (const a of people) for (const b of people)
+    if (a.id !== b.id && a.group && a.group.trim() && a.group.trim().toLowerCase() === (b.group || "").trim().toLowerCase()) v[a.id + ">" + b.id] = 1;
+  for (const [a, b] of blocks || []) { v[a + ">" + b] = 1; v[b + ">" + a] = 1; }
+  return v;
+}
+
+/* ---------- Verbindung zum Google-Script ---------- */
+async function api(action, daten) {
+  if (DEMO) return demoApi(action, daten || {});
+  const r = await fetch(API_URL, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(Object.assign({ action, k: KEY, siteUrl: location.origin + location.pathname }, daten || {})) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || "Das hat nicht geklappt.");
+  return j;
+}
+async function tu(action, daten, okText) {
+  meldung = null;
+  try {
+    const j = await api(action, daten);
+    state = j.state || state;
+    if (j.msg || okText) meldung = { text: j.msg || okText, art: j.art || "" };
+  } catch (e) { meldung = { text: e.message, art: "fehler" }; }
+  zeige();
+}
+
+/* ---------- Demo-Daten (nur ohne Google-Script) ---------- */
+const demo = {
+  phase: "offen", drawnAt: "",
+  config: { title: "Wichteln bei Familie Sonnleitner", budget: "30 €", date: new Date().getFullYear() + "-12-24", place: "bei Oma und Opa", text: "Heuer wichteln wir wieder! Schreib bis zum 2. Advent deinen Wunschzettel, dann wird ausgelost." },
+  people: [["Oma Hilde", "A"], ["Opa Franz", "A"], ["Maria", "B"], ["Stefan", "B"], ["Julia", "C"], ["Lukas", "C"], ["Anna", "D"], ["Markus", "D"], ["Lena", "E"], ["Paul", "E"], ["Tante Resi", ""]]
+    .map(([name, group], i) => ({ id: "p" + (i + 1), name, group: group && "Paar " + group, email: name.toLowerCase().replace(/[^a-z]/g, "") + "@beispiel.at",
+      phone: i % 3 ? "0664 12345" + (10 + i) : "", status: i < 8 ? "ja" : "", invitedAt: "2026-11-28", remindedAt: "",
+      wish: i < 6 && i !== 2 ? { items: [{ t: "Ein gutes Buch für lange Winterabende", u: "" }, { t: "Wollsocken, Größe 39", u: "" }], no: "Bitte keine Duftkerzen", note: "" } : null })),
+  blocks: [["p11", "p1"]], targets: {}
+};
+function demoState() {
+  const cfg = demo.config, ps = demo.people;
+  if (demoRolle === "admin") return { role: "admin", phase: demo.phase, drawnAt: demo.drawnAt, config: cfg, blocks: demo.blocks,
+    people: ps.map(p => ({ id: p.id, name: p.name, email: p.email, phone: p.phone || "", wa: p.phone ? "https://wa.me/43" + p.phone.replace(/\D/g, "").replace(/^0/, "") + "?text=" + encodeURIComponent("Hallo " + p.name + "! Du bist beim Wichteln dabei. Dein persönlicher Link (bitte nicht weiterleiten): https://beispiel.at/wichteln/#demo") : "", group: p.group, status: p.status, hasWish: !!p.wish, invitedAt: p.invitedAt, remindedAt: p.remindedAt })) };
+  const ich = ps[2], z = ps.find(p => p.id === demo.targets[ich.id]);
+  return { role: "person", phase: demo.phase, config: cfg, me: { name: ich.name, status: ich.status, wish: ich.wish },
+    progress: { total: ps.length, ja: ps.filter(p => p.status === "ja").length, nein: ps.filter(p => p.status === "nein").length, wishes: ps.filter(p => p.wish).length },
+    target: demo.phase === "ausgelost" && z ? { name: z.name, wish: z.wish } : null };
+}
+async function demoApi(action, d) {
+  await new Promise(r => setTimeout(r, 250));
+  const ps = demo.people; let msg = "";
+  if (action === "saveWish") { const ich = ps[2]; if (d.status) ich.status = d.status; if (d.wish) ich.wish = d.wish; }
+  if (action === "saveSetup") {
+    demo.config = d.config; demo.blocks = d.blocks;
+    demo.people = d.people.map((p, i) => Object.assign({ status: "", wish: null, invitedAt: "", remindedAt: "" }, ps.find(x => x.id === p.id) || {}, p, { id: p.id || "n" + Date.now() + i }));
+    msg = "Gespeichert.";
+  }
+  if (action === "invite") { ps.forEach(p => { if (!p.invitedAt || d.id === p.id) p.invitedAt = "heute"; }); msg = "Demo: Hier würden jetzt die Einladungen verschickt."; }
+  if (action === "remind") msg = "Demo: Hier würden jetzt alle erinnert, die noch fehlen.";
+  if (action === "testmail") msg = "Demo: Hier käme eine Test-Mail an deine Adresse.";
+  if (action === "check" || action === "draw") {
+    const dabei = ps.filter(p => p.status === "ja"), offen = ps.filter(p => !p.status);
+    if (action === "draw" && offen.length) throw new Error(offen.map(p => p.name).join(", ") + " haben noch nicht geantwortet. Erinnere sie oder trag sie aus.");
+    if (dabei.length < 3) throw new Error("Für eine Auslosung braucht es mindestens 3 Zusagen.");
+    const v = verbotenAus(dabei, demo.blocks), ids = dabei.map(p => p.id);
+    const paare = drawPairs(ids, v, true) || drawPairs(ids, v, false);
+    if (!paare) throw new Error("Mit diesen Sperren geht die Auslosung nicht auf. Nimm eine Sperre heraus.");
+    if (action === "check") msg = "Die Auslosung geht auf: " + dabei.length + " Personen sind dabei." + (offen.length ? " Es fehlen noch Antworten von " + offen.length + "." : "");
+    else { demo.targets = paare; demo.phase = "ausgelost"; demo.drawnAt = "heute"; msg = "Ausgelost! In der echten Version bekommt jetzt jeder seine Mail."; }
+  }
+  if (action === "reset") { demo.targets = {}; demo.phase = "offen"; msg = "Auslosung zurückgesetzt."; }
+  return { ok: true, state: demoState(), msg };
+}
+
+/* ---------- Ansicht: Teilnehmer ---------- */
+function kopf(cfg) {
+  const t = tageBis(cfg.date);
+  return h("header", { class: "kopf" }, h("h1", {}, cfg.title || "Familien-Wichteln"),
+    t != null && h("div", { class: "count" }, t > 1 ? ["Noch ", h("b", {}, t), " Tage bis zur Bescherung"] : t === 1 ? "Morgen ist Bescherung!" : t === 0 ? "Heute ist Bescherung!" : "Frohe Weihnachten!"));
+}
+function fakten(cfg) {
+  return h("ul", { class: "fakten" }, cfg.budget && h("li", {}, "Richtwert ", h("b", {}, cfg.budget)), cfg.date && h("li", {}, "Bescherung ", h("b", {}, datumText(cfg.date))), cfg.place && h("li", {}, h("b", {}, cfg.place)));
+}
+function wunschListe(w) {
+  if (!w) return h("p", { class: "hinweis" }, "Hier steht noch kein Wunschzettel. Sobald einer kommt, bekommst du eine Mail.");
+  return h("div", {}, h("ol", { class: "wliste" }, (w.items || []).filter(i => i.t).map(i => { const u = sichererLink(i.u);
+      return h("li", {}, i.t, u && [" ", h("a", { href: u, target: "_blank", rel: "noopener" }, "zum Link")]); })),
+    w.no && h("p", {}, h("b", {}, "Lieber nicht: "), w.no), w.note && h("p", {}, h("b", {}, "Sonst noch: "), w.note));
+}
+let bearbeite = false;
+function wunschFormular(me) {
+  const w = me.wish || { items: [], no: "", note: "" };
+  const zeilen = Math.max(3, (w.items || []).length);
+  const box = h("div", { id: "wuensche" });
+  const zeile = (i, it) => h("div", { class: "wunsch" },
+    h("input", { id: "w" + i, placeholder: "Wunsch " + (i + 1), value: it ? it.t : "", maxlength: 200, "aria-label": "Wunsch " + (i + 1) }),
+    h("input", { id: "u" + i, placeholder: "Link dazu (wenn du magst)", value: it ? it.u : "", maxlength: 500, inputmode: "url", "aria-label": "Link zu Wunsch " + (i + 1) }));
+  for (let i = 0; i < zeilen; i++) box.append(zeile(i, (w.items || [])[i]));
+  const brief = h("form", { class: "brief", onsubmit: async e => {
+      e.preventDefault();
+      const items = [...box.children].map((_, i) => ({ t: $("w" + i).value.trim(), u: $("u" + i).value.trim() })).filter(x => x.t);
+      if (!items.length) { meldung = { text: "Schreib bitte mindestens einen Wunsch auf.", art: "warn" }; return zeige(); }
+      const wish = { items, no: $("wno").value.trim(), note: $("wnote").value.trim() };
+      brief.classList.add("fliegt");
+      await new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 900));
+      bearbeite = false;
+      tu("saveWish", { wish }, "Dein Wunschzettel ist beim Christkind angekommen.");
+    } },
+    h("h2", {}, "Liebes Christkind,"), h("p", {}, "ich wünsche mir heuer:"), box,
+    h("button", { type: "button", class: "zweit klein", onclick: () => { if (box.children.length < 6) box.append(zeile(box.children.length)); } }, "Noch ein Wunsch"),
+    h("label", { for: "wno" }, "Lieber nicht"), h("input", { id: "wno", value: w.no || "", maxlength: 300, placeholder: "z. B. keine Süßigkeiten" }),
+    h("label", { for: "wnote" }, "Sonst noch wichtig"), h("textarea", { id: "wnote", rows: 2, maxlength: 500, placeholder: "Größen, Farben, Hobbys …" }, w.note || ""),
+    h("div", { class: "reihe", style: "margin-top:16px" }, h("button", { type: "submit" }, "Wunschzettel abschicken"),
+      me.wish && h("button", { type: "button", class: "zweit", onclick: () => { bearbeite = false; zeige(); } }, "Abbrechen")));
+  return brief;
+}
+function ansichtPerson(s) {
+  const me = s.me, pr = s.progress, teile = [kopf(s.config)];
+  if (meldung) teile.push(h("div", { class: "meldung " + meldung.art, role: "status" }, meldung.text));
+  if (s.phase === "ausgelost") {
+    if (me.status !== "ja") teile.push(h("div", { class: "karte" }, h("h2", {}, "Hallo " + me.name + "!"), h("p", {}, "Die Auslosung ist schon gelaufen und du bist heuer nicht dabei. Nächstes Jahr wieder!")));
+    else if (s.target) {
+      const btn = h("button", { class: "geschenk", "aria-label": "Geschenk öffnen", onclick: () => {
+          if (btn.classList.contains("auf")) return; btn.classList.add("auf"); funkeln();
+          setTimeout(() => { ziel.hidden = false; btn.parentNode.querySelector(".tipp").textContent = "Pssst, nicht weitersagen!"; }, 500); } },
+        h("span", { class: "schleife" }), h("span", { class: "deckel" }), h("span", { class: "box" }));
+      const ziel = h("div", { hidden: true, style: "width:100%" }, h("p", { style: "text-align:center;margin:0" }, "Du beschenkst heuer"),
+        h("div", { class: "name" }, s.target.name), h("div", { class: "brief", style: "margin-top:22px" }, h("h2", {}, "Wunschzettel von " + s.target.name), wunschListe(s.target.wish)));
+      teile.push(h("div", { class: "karte buehne" }, h("h2", {}, "Hallo " + me.name + ", dein Wichtel wartet!"), btn, h("p", { class: "tipp hinweis" }, "Tippe auf das Geschenk"), ziel, fakten(s.config)));
+    }
+  } else {
+    teile.push(h("div", { class: "karte" }, h("h2", {}, "Hallo " + me.name + "!"), h("p", {}, s.config.text), fakten(s.config),
+      !me.status && h("div", { class: "reihe", style: "margin-top:14px" },
+        h("button", { onclick: () => tu("saveWish", { status: "ja" }, "Schön, dass du dabei bist! Jetzt fehlt nur noch dein Wunschzettel.") }, "Ich bin dabei"),
+        h("button", { class: "zweit", onclick: () => tu("saveWish", { status: "nein" }) }, "Heuer nicht")),
+      me.status === "nein" && h("div", { style: "margin-top:12px" }, h("p", {}, "Du hast abgesagt. Schade!"),
+        h("button", { class: "zweit", onclick: () => tu("saveWish", { status: "ja" }) }, "Doch mitmachen"))));
+  }
+  if (me.status === "ja") {
+    if (!me.wish || bearbeite) teile.push(wunschFormular(me));
+    else teile.push(h("div", { class: "brief" }, h("h2", {}, "Dein Wunschzettel"), wunschListe(me.wish),
+      h("div", { class: "reihe" }, h("button", { class: "zweit klein", onclick: () => { bearbeite = true; meldung = null; zeige(); } }, "Wunschzettel ändern"),
+        s.phase === "ausgelost" && h("span", { class: "hinweis" }, "Dein Wichtel bekommt bei einer Änderung Bescheid."))));
+  }
+  if (s.phase !== "ausgelost") teile.push(h("div", { class: "karte" }, h("h2", {}, pr.wishes + " von " + (pr.total - pr.nein) + " Wunschzetteln sind da"),
+    h("p", { class: "hinweis" }, "Sobald alle abgegeben haben, wird ausgelost. Du bekommst dann eine Mail."),
+    h("div", { class: "sterne", "aria-hidden": "true" }, Array.from({ length: pr.total - pr.nein }, (_, i) => h("span", { class: i < pr.wishes ? "an" : "" })))));
+  return teile;
+}
+
+/* ---------- Ansicht: Verwaltung ---------- */
+let entwurf = null, geaendert = false, frage = null;
+function ansichtAdmin(s) {
+  if (!entwurf) entwurf = JSON.parse(JSON.stringify({ config: s.config, people: s.people, blocks: s.blocks }));
+  const e = entwurf, los = s.phase === "ausgelost", dirty = () => { geaendert = true; if ($("speichern")) $("speichern").disabled = false; document.querySelectorAll("[data-sauber]").forEach(b => b.disabled = true); };
+  const feld = (id, label, key, attrs) => [h("label", { for: id }, label), h(attrs && attrs.rows ? "textarea" : "input", Object.assign({ id, value: e.config[key] || "", disabled: los, oninput: ev => { e.config[key] = ev.target.value; dirty(); } }, attrs), attrs && attrs.rows ? e.config[key] || "" : null)];
+  const ja = s.people.filter(p => p.status === "ja").length, nein = s.people.filter(p => p.status === "nein").length, wz = s.people.filter(p => p.hasWish).length;
+  const pStatus = p => { const o = s.people.find(x => x.id === p.id); if (!o) return h("span", { class: "pille aus" }, "neu");
+    return [o.status === "ja" ? h("span", { class: "pille ok" }, "dabei") : o.status === "nein" ? h("span", { class: "pille nein" }, "abgesagt") : h("span", { class: "pille " + (o.invitedAt ? "warn" : "aus") }, o.invitedAt ? "Antwort fehlt" : "nicht eingeladen"),
+      " ", o.status === "ja" && h("span", { class: "pille " + (o.hasWish ? "ok" : "warn") }, o.hasWish ? "Wunsch da" : "Wunsch fehlt")]; };
+  const name = id => (e.people.find(p => p.id === id) || {}).name || "?";
+  const wahl = (id, wert, onch) => h("select", { id, onchange: onch, "aria-label": "Person" }, h("option", { value: "" }, "Person wählen"), e.people.filter(p => p.id).map(p => { const o = h("option", { value: p.id }, p.name); if (p.id === wert) o.selected = true; return o; }));
+  const teile = [kopf(s.config), DEMO ? null : h("p", { class: "hinweis" }, "Verwaltung. Diese Seite siehst nur du."),
+    meldung && h("div", { class: "meldung " + meldung.art, role: "status" }, meldung.text),
+    h("div", { class: "karte" }, h("h2", {}, los ? "Ausgelost" : "Stand"),
+      h("div", { class: "ampel" }, h("div", {}, h("b", {}, s.people.length), "eingetragen"), h("div", {}, h("b", {}, ja), "dabei"), h("div", {}, h("b", {}, nein), "abgesagt"), h("div", {}, h("b", {}, wz + "/" + ja), "Wunschzettel")),
+      los ? h("p", {}, "Alle haben ihre Mail bekommen. Wer wen beschenkt, sieht niemand außer der Person selbst, auch du nicht.")
+          : h("p", { class: "hinweis" }, "Ausgelost wird, wenn alle geantwortet haben. Fehlende Wunschzettel halten die Auslosung nicht auf.")),
+    h("div", { class: "karte" }, h("h2", {}, "Die Runde"),
+      feld("ctitle", "Titel", "title", { maxlength: 80 }), feld("cbudget", "Richtwert fürs Geschenk", "budget", { maxlength: 30 }),
+      feld("cdate", "Tag der Bescherung", "date", { type: "date" }), feld("cplace", "Ort", "place", { maxlength: 80 }),
+      feld("ctext", "Einladungstext", "text", { rows: 3, maxlength: 600 })),
+    h("div", { class: "karte" }, h("h2", {}, "Wer macht mit?"),
+      h("p", { class: "hinweis" }, "Gleiches Wort bei „Paar / Haushalt“ heißt: Diese Personen ziehen sich nicht gegenseitig. Der grüne Knopf öffnet WhatsApp mit fertigem Text und dem persönlichen Link, du drückst nur noch auf Senden."),
+      h("div", { class: "tabelle" }, h("table", {}, h("thead", {}, h("tr", {}, ["Name", "E-Mail", "Handy (für WhatsApp)", "Paar / Haushalt", "Stand", "", ""].map(t => h("th", {}, t)))),
+        h("tbody", {}, e.people.map((p, i) => h("tr", {},
+          h("td", {}, h("input", { id: "pn" + i, value: p.name, "aria-label": "Name", disabled: los, oninput: ev => { p.name = ev.target.value; dirty(); } })),
+          h("td", {}, h("input", { id: "pe" + i, value: p.email, type: "email", "aria-label": "E-Mail", disabled: los, oninput: ev => { p.email = ev.target.value; dirty(); } })),
+          h("td", {}, h("input", { id: "pt" + i, value: p.phone || "", type: "tel", "aria-label": "Handynummer", disabled: los, oninput: ev => { p.phone = ev.target.value; dirty(); } })),
+          h("td", {}, h("input", { id: "pg" + i, value: p.group || "", "aria-label": "Paar oder Haushalt", disabled: los, oninput: ev => { p.group = ev.target.value; dirty(); } })),
+          h("td", { class: "stand" }, pStatus(p)),
+          h("td", {}, (s.people.find(x => x.id === p.id) || {}).wa && h("a", { class: "wa", href: s.people.find(x => x.id === p.id).wa, target: "_blank", rel: "noopener" }, "WhatsApp")),
+          h("td", {}, !los && h("button", { class: "zweit klein", "aria-label": p.name + " entfernen", onclick: () => { e.people.splice(i, 1); e.blocks = e.blocks.filter(b => !b.includes(p.id)); geaendert = true; zeige(); } }, "Entfernen"))))))),
+      !los && h("div", { class: "reihe", style: "margin-top:10px" }, h("button", { class: "zweit klein", onclick: () => { e.people.push({ id: "", name: "", email: "", phone: "", group: "" }); geaendert = true; zeige(); } }, "Person hinzufügen"))),
+    h("div", { class: "karte" }, h("h2", {}, "Zusätzliche Sperren"),
+      h("p", { class: "hinweis" }, "Für alles, was kein Paar ist: Diese zwei ziehen sich nicht gegenseitig."),
+      e.blocks.map((b, i) => h("div", { class: "reihe", style: "margin-bottom:6px" }, h("span", {}, name(b[0]) + " und " + name(b[1])),
+        !los && h("button", { class: "zweit klein", onclick: () => { e.blocks.splice(i, 1); geaendert = true; zeige(); } }, "Entfernen"))),
+      !los && h("div", { class: "reihe" }, h("div", { style: "flex:1;min-width:130px" }, wahl("ba", "", null)), h("div", { style: "flex:1;min-width:130px" }, wahl("bb", "", null)),
+        h("button", { class: "zweit klein", onclick: () => { const a = $("ba").value, b = $("bb").value; if (a && b && a !== b) { e.blocks.push([a, b]); geaendert = true; zeige(); } } }, "Sperre anlegen"),
+        h("span", { class: "hinweis" }, "Neue Personen zuerst speichern."))),
+    h("div", { class: "karte" }, h("h2", {}, "Los geht's"),
+      frage ? h("div", { class: "meldung warn" }, h("p", {}, frage.text), h("div", { class: "reihe" },
+          h("button", { class: "rot", onclick: () => { const f = frage; frage = null; f.ja(); } }, frage.knopf), h("button", { class: "zweit", onclick: () => { frage = null; zeige(); } }, "Abbrechen")))
+      : h("div", { class: "reihe" },
+        !los && h("button", { id: "speichern", disabled: !geaendert, onclick: async () => {
+            if (e.people.some(p => !p.name.trim() || !/^\S+@\S+\.\S+$/.test(p.email.trim()))) { meldung = { text: "Bitte bei jeder Person Name und gültige E-Mail eintragen.", art: "warn" }; return zeige(); }
+            await tu("saveSetup", e); if (!meldung || meldung.art !== "fehler") { entwurf = null; geaendert = false; zeige(); } } }, "Änderungen speichern"),
+        h("button", { class: "zweit", "data-sauber": "", disabled: geaendert, onclick: () => tu("testmail") }, "Test-Mail an mich"),
+        !los && h("button", { class: "zweit", "data-sauber": "", disabled: geaendert, onclick: () => { frage = { text: "Alle, die noch keine Einladung haben, bekommen jetzt eine Mail mit ihrem persönlichen Link.", knopf: "Einladungen senden", ja: () => tu("invite") }; zeige(); } }, "Einladungen senden"),
+        !los && h("button", { class: "zweit", "data-sauber": "", disabled: geaendert, onclick: () => { frage = { text: "Alle, bei denen Antwort oder Wunschzettel fehlt, bekommen eine Erinnerung.", knopf: "Erinnerung senden", ja: () => tu("remind") }; zeige(); } }, "Säumige erinnern"),
+        !los && h("button", { class: "zweit", "data-sauber": "", disabled: geaendert, onclick: () => tu("check") }, "Geht die Auslosung auf?"),
+        !los && h("button", { class: "rot", "data-sauber": "", disabled: geaendert, onclick: () => { frage = { text: "Jetzt auslosen? Jede Person bekommt sofort eine Mail mit ihrem Wichtel. Namen, Paare und Sperren sind danach fest.", knopf: "Ja, auslosen", ja: () => tu("draw") }; zeige(); } }, "Auslosung starten"),
+        los && h("button", { class: "zweit", onclick: () => { frage = { text: "Auslosung wirklich zurücksetzen? Alle Zuteilungen werden gelöscht, danach musst du neu auslosen. Nur für Probeläufe gedacht.", knopf: "Zurücksetzen", ja: async () => { await tu("reset"); entwurf = null; zeige(); } }; zeige(); } }, "Auslosung zurücksetzen")))];
+  return teile;
+}
+
+/* ---------- Anzeige ---------- */
+function zeige() {
+  const app = $("app"), teile = [];
+  if (DEMO) teile.push(h("div", { class: "demo" }, h("b", {}, "Entwurf mit Beispieldaten."), "Ansicht:",
+    [["gast", "Einladung und Wunschzettel"], ["admin", "Verwaltung"]].map(([r, t]) => h("button", { class: "klein" + (demoRolle === r ? " an" : ""), onclick: () => { demoRolle = r; entwurf = null; geaendert = false; frage = null; meldung = null; state = demoState(); zeige(); } }, t)),
+    demoRolle === "gast" && h("button", { class: "klein", onclick: async () => { meldung = null; if (demo.phase === "ausgelost") { demo.phase = "offen"; } else { demo.people.forEach(p => { p.status = p.status || "ja"; }); demo.targets = drawPairs(demo.people.map(p => p.id), verbotenAus(demo.people, demo.blocks), true); demo.phase = "ausgelost"; } state = demoState(); zeige(); } }, demo.phase === "ausgelost" ? "Zurück vor die Auslosung" : "So sieht das Aufdecken aus")));
+  if (!state) teile.push(h("div", { class: "karte" }, h("h2", {}, "Hier fehlt dein Schlüssel"), h("p", {}, meldung ? meldung.text : "Öffne bitte den persönlichen Link aus deiner Einladungs-Mail.")));
+  else teile.push(...(state.role === "admin" ? ansichtAdmin(state) : ansichtPerson(state)));
+  app.className = state && state.role === "admin" ? "breit" : "";
+  app.replaceChildren(...teile.flat().filter(Boolean));
+}
+
+/* ---------- Schnee und Funkeln ---------- */
+const cv = $("schnee"), cx = cv.getContext("2d"); let flocken = [], funken = [];
+const ruhig = matchMedia("(prefers-reduced-motion:reduce)").matches;
+function groesse() { cv.width = innerWidth; cv.height = innerHeight; }
+function funkeln() { if (ruhig) return; for (let i = 0; i < 90; i++) { const a = Math.random() * 6.28, v = 2 + Math.random() * 6;
+  funken.push({ x: innerWidth / 2, y: innerHeight * .42, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 3, l: 60 + Math.random() * 40, f: Math.random() < .6 ? "#f3c56d" : Math.random() < .5 ? "#c2334a" : "#f5f2ea" }); } }
+function malen() {
+  cx.clearRect(0, 0, cv.width, cv.height); cx.fillStyle = "rgba(245,242,234,.85)";
+  for (const f of flocken) { if (!ruhig) { f.y += f.v; f.x += Math.sin(f.y / 40 + f.p) * .5; if (f.y > cv.height) { f.y = -5; f.x = Math.random() * cv.width; } }
+    cx.globalAlpha = f.a; cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.28); cx.fill(); }
+  cx.globalAlpha = 1;
+  funken = funken.filter(p => p.l > 0);
+  for (const p of funken) { p.x += p.vx; p.y += p.vy; p.vy += .12; p.l--; cx.globalAlpha = Math.min(1, p.l / 40); cx.fillStyle = p.f; cx.fillRect(p.x, p.y, 4, 4); }
+  cx.globalAlpha = 1;
+  if (!ruhig) requestAnimationFrame(malen);
+}
+groesse(); addEventListener("resize", groesse);
+flocken = Array.from({ length: Math.min(140, Math.round(innerWidth / 9)) }, () => ({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: 1 + Math.random() * 2.6, v: .4 + Math.random() * 1.3, a: .35 + Math.random() * .6, p: Math.random() * 6 }));
+malen();
+$("lichter").append(...Array.from({ length: Math.max(8, Math.round(innerWidth / 55)) }, () => document.createElement("i")));
+
+/* ---------- Start ---------- */
+(async function start() {
+  if (DEMO) { state = demoState(); return zeige(); }
+  if (!KEY) return zeige();
+  try { state = (await api("state")).state; } catch (e) { meldung = { text: e.message, art: "fehler" }; }
+  zeige();
+})();
+</script>
+</body>
+</html>
