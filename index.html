@@ -106,6 +106,11 @@ td input{min-width:110px}
 .demo{position:sticky;top:26px;z-index:5;background:#3a2a55;border:1px solid #6d58a0;border-radius:10px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.9rem}
 .demo button{background:#6d58a0;color:#fff}
 .demo button.an{background:var(--kerze);color:#2a1d05}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;max-width:min(92vw,640px);padding:13px 18px;border-radius:12px;
+  background:#1f4d3d;color:#fff;border:1px solid var(--ok);box-shadow:0 10px 30px rgba(0,0,0,.5);font-weight:700;cursor:pointer}
+.toast.fehler{background:#7d1d2e;border-color:#ff9fb0}.toast.warn{background:#6b4514;border-color:var(--warn)}
+.warte{position:fixed;left:50%;top:40px;transform:translateX(-50%);z-index:20;padding:9px 16px;border-radius:999px;background:var(--kerze);color:#2a1d05;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+body.laedt main{pointer-events:none;opacity:.6}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -117,6 +122,8 @@ td input{min-width:110px}
   <g fill="#1f4d3d"><path d="M90 104l26-58 26 58zM98 84l18-44 18 44z"/><path d="M190 96l20-46 20 46zM196 80l14-36 14 36z"/>
   <path d="M960 92l30-66 30 66zM969 70l21-52 21 52z"/><path d="M1070 104l22-50 22 50zM1077 86l15-38 15 38z"/><path d="M620 88l18-40 18 40zM625 74l13-32 13 32z"/></g>
   <path d="M0 150v-30c200-22 380-20 600-4s420 14 600-8v42z" fill="#f5f2ea"/></svg></div>
+<div id="warte" class="warte" role="status" hidden>Einen Moment, die Wichtel arbeiten …</div>
+<div id="toast" class="toast" role="status" hidden></div>
 <main id="app"><div class="karte">Einen Moment, die Wichtel suchen deine Einladung …</div></main>
 
 <script>
@@ -128,7 +135,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbwTfVq8TKnhKC4bOEsuYm0t
 
 const KEY = decodeURIComponent(location.hash.replace(/^#/, ""));
 const DEMO = !API_URL || KEY === "demo";
-let state = null, meldung = null, demoRolle = "gast";
+let state = null, meldung = null, demoRolle = "gast", toastZeit = 0;
 
 /* ---------- kleine Helfer ---------- */
 function h(tag, attrs, ...kinder) {
@@ -190,13 +197,22 @@ async function api(action, daten) {
   if (!j.ok) throw new Error(j.error || "Das hat nicht geklappt.");
   return j;
 }
+function merke(s) { try { if (!DEMO && s && s.role === "person") localStorage.setItem("wichteln:" + KEY, JSON.stringify(s)); } catch (e) {} }
 async function tu(action, daten, okText) {
-  meldung = null;
+  meldung = null; document.body.classList.add("laedt"); $("warte").hidden = false; $("toast").hidden = true;
   try {
     const j = await api(action, daten);
-    state = j.state || state;
+    state = j.state || state; merke(state);
     if (j.msg || okText) meldung = { text: j.msg || okText, art: j.art || "" };
-  } catch (e) { meldung = { text: e.message, art: "fehler" }; }
+  } catch (e) {
+    if (e instanceof TypeError) {
+      // Die Antwort von Google kam nicht an. Die Aktion kann trotzdem gelaufen sein: Stand neu laden statt wiederholen.
+      meldung = { text: "Die Verbindung zu Google hat gehakt. Lade die Seite bitte neu und schau, ob deine Änderung angekommen ist.", art: "fehler" };
+      try { await new Promise(r => setTimeout(r, 1500)); state = (await api("state")).state; merke(state); entwurf = null; geaendert = false; frage = null;
+        meldung = { text: "Die Verbindung zu Google hat gehakt. Der Stand ist neu geladen: Schau bitte, ob deine Änderung angekommen ist, bevor du es nochmal versuchst.", art: "warn" }; } catch (x) {}
+    } else meldung = { text: e.message, art: "fehler" };
+  }
+  document.body.classList.remove("laedt"); $("warte").hidden = true;
   zeige();
 }
 
@@ -289,7 +305,6 @@ function wunschFormular(me) {
 }
 function ansichtPerson(s) {
   const me = s.me, pr = s.progress, teile = [kopf(s.config)];
-  if (meldung) teile.push(h("div", { class: "meldung " + meldung.art, role: "status" }, meldung.text));
   if (s.phase === "ausgelost") {
     if (me.status !== "ja") teile.push(h("div", { class: "karte" }, h("h2", {}, "Hallo " + me.name + "!"), h("p", {}, "Die Auslosung ist schon gelaufen und du bist heuer nicht dabei. Nächstes Jahr wieder!")));
     else if (s.target) {
@@ -334,7 +349,6 @@ function ansichtAdmin(s) {
   const name = id => (e.people.find(p => p.id === id) || {}).name || "?";
   const wahl = (id, wert, onch) => h("select", { id, onchange: onch, "aria-label": "Person" }, h("option", { value: "" }, "Person wählen"), e.people.filter(p => p.id).map(p => { const o = h("option", { value: p.id }, p.name); if (p.id === wert) o.selected = true; return o; }));
   const teile = [kopf(s.config), DEMO ? null : h("p", { class: "hinweis" }, "Verwaltung. Diese Seite siehst nur du."),
-    meldung && h("div", { class: "meldung " + meldung.art, role: "status" }, meldung.text),
     h("div", { class: "karte" }, h("h2", {}, los ? "Ausgelost" : "Stand"),
       h("div", { class: "ampel" }, h("div", {}, h("b", {}, s.people.length), "eingetragen"), h("div", {}, h("b", {}, ja), "dabei"), h("div", {}, h("b", {}, nein), "abgesagt"), h("div", {}, h("b", {}, wz + "/" + ja), "Wunschzettel")),
       los ? h("p", {}, "Alle haben ihre Mail bekommen. Wer wen beschenkt, sieht niemand außer der Person selbst, auch du nicht.")
@@ -384,10 +398,15 @@ function zeige() {
   if (DEMO) teile.push(h("div", { class: "demo" }, h("b", {}, "Entwurf mit Beispieldaten."), "Ansicht:",
     [["gast", "Einladung und Wunschzettel"], ["admin", "Verwaltung"]].map(([r, t]) => h("button", { class: "klein" + (demoRolle === r ? " an" : ""), onclick: () => { demoRolle = r; entwurf = null; geaendert = false; frage = null; meldung = null; state = demoState(); zeige(); } }, t)),
     demoRolle === "gast" && h("button", { class: "klein", onclick: async () => { meldung = null; if (demo.phase === "ausgelost") { demo.phase = "offen"; } else { demo.people.forEach(p => { p.status = p.status || "ja"; }); demo.targets = drawPairs(demo.people.map(p => p.id), verbotenAus(demo.people, demo.blocks), true); demo.phase = "ausgelost"; } state = demoState(); zeige(); } }, demo.phase === "ausgelost" ? "Zurück vor die Auslosung" : "So sieht das Aufdecken aus")));
-  if (!state) teile.push(h("div", { class: "karte" }, h("h2", {}, "Hier fehlt dein Schlüssel"), h("p", {}, meldung ? meldung.text : "Öffne bitte den persönlichen Link aus deiner Einladungs-Mail.")));
+  if (!state) teile.push(h("div", { class: "karte" }, KEY && !meldung ? h("p", {}, "Einen Moment, die Wichtel suchen deine Einladung …")
+    : [h("h2", {}, KEY ? "Das hat nicht geklappt" : "Hier fehlt dein Schlüssel"), h("p", {}, meldung ? meldung.text : "Öffne bitte den persönlichen Link aus deiner Einladungs-Mail.")]));
   else teile.push(...(state.role === "admin" ? ansichtAdmin(state) : ansichtPerson(state)));
   app.className = state && state.role === "admin" ? "breit" : "";
   app.replaceChildren(...teile.flat().filter(Boolean));
+  const t = $("toast"); clearTimeout(toastZeit);
+  if (meldung) { t.textContent = meldung.text; t.className = "toast " + meldung.art; t.hidden = false;
+    if (meldung.art !== "fehler") toastZeit = setTimeout(() => { t.hidden = true; meldung = null; }, 9000); }
+  else t.hidden = true;
 }
 
 /* ---------- Schnee und Funkeln ---------- */
@@ -415,8 +434,15 @@ $("lichter").append(...Array.from({ length: Math.max(8, Math.round(innerWidth / 
 (async function start() {
   if (DEMO) { state = demoState(); return zeige(); }
   if (!KEY) return zeige();
-  try { state = (await api("state")).state; } catch (e) { meldung = { text: e.message, art: "fehler" }; }
-  zeige();
+  $("toast").addEventListener("click", () => { $("toast").hidden = true; meldung = null; });
+  let alt = null;
+  try { alt = JSON.parse(localStorage.getItem("wichteln:" + KEY) || "null"); } catch (e) {}
+  if (alt && alt.role === "person") { state = alt; zeige(); }   // sofort den letzten Stand zeigen, dann frisch laden
+  $("warte").hidden = false;
+  try { state = (await api("state")).state; merke(state); }
+  catch (e) { if (!alt) meldung = { text: e instanceof TypeError ? "Google antwortet gerade nicht. Lade die Seite bitte in einer Minute neu." : e.message, art: "fehler" }; }
+  $("warte").hidden = true;
+  if (!bearbeite) zeige();
 })();
 </script>
 </body>

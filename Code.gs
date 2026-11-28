@@ -133,8 +133,7 @@ function verwaltung_(req, cfg, leute) {
   if (a === 'saveSetup') {
     if (los) throw new Error('Nach der Auslosung lässt sich die Runde nicht mehr ändern.');
     const c = req.config || {};
-    setze_('titel', kurz_(c.title, 80)); setze_('budget', kurz_(c.budget, 30)); setze_('datum', kurz_(c.date, 10));
-    setze_('ort', kurz_(c.place, 80)); setze_('text', kurz_(c.text, 600));
+    const neueWerte = { titel: kurz_(c.title, 80), budget: kurz_(c.budget, 30), datum: kurz_(c.date, 10), ort: kurz_(c.place, 80), text: kurz_(c.text, 600) };
     const neu = [];
     (req.people || []).forEach(function (p) {
       const name = kurz_(p.name, 60), email = kurz_(p.email, 120).toLowerCase();
@@ -146,7 +145,8 @@ function verwaltung_(req, cfg, leute) {
     });
     const ids = neu.map(function (p) { return p.id; });
     const sperren = (req.blocks || []).filter(function (b) { return b.length === 2 && b[0] !== b[1] && ids.indexOf(b[0]) >= 0 && ids.indexOf(b[1]) >= 0; });
-    setze_('sperren', JSON.stringify(sperren));
+    neueWerte.sperren = JSON.stringify(sperren);
+    setze_(neueWerte);
     speicherePersonen_(neu);
     leute = neu; cfg = einstellungen_(); msg = 'Gespeichert.';
   }
@@ -207,7 +207,7 @@ function verwaltung_(req, cfg, leute) {
       braucheSeite_(cfg);
       leute.forEach(function (p) { p.wichtelkind = paare[p.id] ? verschluesseln_(paare[p.id], 'ziel:' + p.schluessel) : ''; });
       speicherePersonen_(leute);
-      setze_('phase', 'ausgelost'); setze_('ausgelost_am', heute_());
+      setze_({ phase: 'ausgelost', ausgelost_am: heute_() });
       cfg = einstellungen_();
       dabei.forEach(function (p) {
         mail_(cfg, p, 'Dein Wichtel wartet: ' + cfg.titel, 'Es ist ausgelost!',
@@ -220,7 +220,7 @@ function verwaltung_(req, cfg, leute) {
   if (a === 'reset') {
     leute.forEach(function (p) { p.wichtelkind = ''; });
     speicherePersonen_(leute);
-    setze_('phase', 'offen'); setze_('ausgelost_am', '');
+    setze_({ phase: 'offen', ausgelost_am: '' });
     cfg = einstellungen_(); msg = 'Auslosung zurückgesetzt. Es wurde niemand benachrichtigt.';
   }
 
@@ -305,38 +305,48 @@ function braucheSeite_(cfg) {
 }
 
 /* ---------- Tabelle ---------- */
+// Pro Aufruf wird die Tabelle nur einmal geöffnet und die Einstellungen nur einmal gelesen: das spart Sekunden.
+let SS_ = null, CFG_ = null, CFG_ZEILEN_ = null;
+const BLAETTER_ = {};
 function tabelle_(anlegen) {
+  if (SS_) return SS_;
   const props = PropertiesService.getScriptProperties();
   const id = props.getProperty('TABELLE');
-  if (id) return SpreadsheetApp.openById(id);
+  if (id) return (SS_ = SpreadsheetApp.openById(id));
   if (!anlegen) throw new Error('Bitte zuerst die Funktion "einrichten" ausführen.');
-  const ss = SpreadsheetApp.create('Wichteln – Daten');
-  props.setProperty('TABELLE', ss.getId());
-  return ss;
+  SS_ = SpreadsheetApp.create('Wichteln – Daten');
+  props.setProperty('TABELLE', SS_.getId());
+  return SS_;
+}
+function blatt_(name) {
+  return BLAETTER_[name] || (BLAETTER_[name] = tabelle_().getSheetByName(name));
 }
 function einstellungen_() {
-  const sh = tabelle_().getSheetByName(BLATT_E);
+  if (CFG_) return CFG_;
+  const sh = blatt_(BLATT_E);
   if (!sh) throw new Error('Bitte zuerst die Funktion "einrichten" ausführen.');
-  const cfg = {};
-  sh.getDataRange().getDisplayValues().forEach(function (z) { if (z[0]) cfg[z[0]] = z[1]; });
-  return cfg;
+  CFG_ = {}; CFG_ZEILEN_ = [];
+  sh.getDataRange().getDisplayValues().forEach(function (z) { if (z[0]) { CFG_[z[0]] = z[1]; CFG_ZEILEN_.push(z[0]); } });
+  return CFG_;
 }
-function setze_(schluessel, wert) {
-  const sh = tabelle_().getSheetByName(BLATT_E);
-  const werte = sh.getDataRange().getValues();
-  for (let i = 0; i < werte.length; i++) if (werte[i][0] === schluessel) { sh.getRange(i + 1, 2).setNumberFormat('@').setValue(String(wert)); return; }
-  sh.appendRow([schluessel, String(wert)]);
-  sh.getRange(sh.getLastRow(), 2).setNumberFormat('@').setValue(String(wert));
+// setze_('phase', 'offen') oder setze_({ phase: 'offen', ausgelost_am: '' }) – schreibt alles in einem Rutsch.
+function setze_(a, b) {
+  const neu = typeof a === 'object' ? a : {};
+  if (typeof a !== 'object') neu[a] = b;
+  const cfg = einstellungen_();
+  Object.keys(neu).forEach(function (k) { if (CFG_ZEILEN_.indexOf(k) < 0) CFG_ZEILEN_.push(k); cfg[k] = String(neu[k]); });
+  blatt_(BLATT_E).getRange(1, 1, CFG_ZEILEN_.length, 2).setNumberFormat('@')
+    .setValues(CFG_ZEILEN_.map(function (k) { return [k, cfg[k]]; }));
 }
 function personen_() {
-  const sh = tabelle_().getSheetByName(BLATT_P);
+  const sh = blatt_(BLATT_P);
   const werte = sh.getDataRange().getDisplayValues();
   return werte.slice(1).filter(function (z) { return z[0]; }).map(function (z) {
     const p = {}; SPALTEN.forEach(function (s, i) { p[s] = z[i] || ''; }); return p;
   });
 }
 function speicherePersonen_(leute) {
-  const sh = tabelle_().getSheetByName(BLATT_P);
+  const sh = blatt_(BLATT_P);
   const letzte = sh.getLastRow();
   if (letzte > 1) sh.getRange(2, 1, letzte - 1, SPALTEN.length).clearContent();
   if (!leute.length) return;
