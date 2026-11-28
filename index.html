@@ -136,6 +136,8 @@ const API_URL = "https://script.google.com/macros/s/AKfycbwTfVq8TKnhKC4bOEsuYm0t
 const KEY = decodeURIComponent(location.hash.replace(/^#/, ""));
 const DEMO = !API_URL || KEY === "demo";
 let state = null, meldung = null, demoRolle = "gast", toastZeit = 0;
+// Saison: Die Seite ist für die Familie nur im November und Dezember offen. Die Verwaltung (Schlüssel beginnt mit A) geht immer.
+const PAUSE = !DEMO && new Date().getMonth() < 10 && !KEY.startsWith("A");
 
 /* ---------- kleine Helfer ---------- */
 function h(tag, attrs, ...kinder) {
@@ -258,6 +260,7 @@ async function demoApi(action, d) {
     else { demo.targets = paare; demo.phase = "ausgelost"; demo.drawnAt = "heute"; msg = "Ausgelost! In der echten Version bekommt jetzt jeder seine Mail."; }
   }
   if (action === "reset") { demo.targets = {}; demo.phase = "offen"; msg = "Auslosung zurückgesetzt."; }
+  if (action === "newRound") { demo.targets = {}; demo.phase = "offen"; ps.forEach(p => { p.status = ""; p.wish = null; p.invitedAt = ""; }); msg = "Neue Runde angelegt. Alle Zusagen und Wunschzettel sind geleert."; }
   return { ok: true, state: demoState(), msg };
 }
 
@@ -388,7 +391,8 @@ function ansichtAdmin(s) {
         !los && h("button", { class: "zweit", "data-sauber": "", disabled: geaendert, onclick: () => { frage = { text: "Alle, bei denen Antwort oder Wunschzettel fehlt, bekommen eine Erinnerung.", knopf: "Erinnerung senden", ja: () => tu("remind") }; zeige(); } }, "Säumige erinnern"),
         !los && h("button", { class: "zweit", "data-sauber": "", disabled: geaendert, onclick: () => tu("check") }, "Geht die Auslosung auf?"),
         !los && h("button", { class: "rot", "data-sauber": "", disabled: geaendert, onclick: () => { frage = { text: "Jetzt auslosen? Jede Person bekommt sofort eine Mail mit ihrem Wichtel. Namen, Paare und Sperren sind danach fest.", knopf: "Ja, auslosen", ja: () => tu("draw") }; zeige(); } }, "Auslosung starten"),
-        los && h("button", { class: "zweit", onclick: () => { frage = { text: "Auslosung wirklich zurücksetzen? Alle Zuteilungen werden gelöscht, danach musst du neu auslosen. Nur für Probeläufe gedacht.", knopf: "Zurücksetzen", ja: async () => { await tu("reset"); entwurf = null; zeige(); } }; zeige(); } }, "Auslosung zurücksetzen")))];
+        los && h("button", { class: "zweit", onclick: () => { frage = { text: "Auslosung wirklich zurücksetzen? Alle Zuteilungen werden gelöscht, danach musst du neu auslosen. Nur für Probeläufe gedacht.", knopf: "Zurücksetzen", ja: async () => { await tu("reset"); entwurf = null; zeige(); } }; zeige(); } }, "Auslosung zurücksetzen"),
+        h("button", { class: "zweit", "data-sauber": "", disabled: geaendert, onclick: () => { frage = { text: "Neue Runde für dieses Jahr beginnen? Zusagen, Wunschzettel und die alte Auslosung werden geleert. Namen, Adressen, Paare und Sperren bleiben. Danach schickst du die Einladungen neu.", knopf: "Neue Runde beginnen", ja: async () => { await tu("newRound"); entwurf = null; zeige(); } }; zeige(); } }, "Neue Runde beginnen")))];
   return teile;
 }
 
@@ -398,7 +402,9 @@ function zeige() {
   if (DEMO) teile.push(h("div", { class: "demo" }, h("b", {}, "Entwurf mit Beispieldaten."), "Ansicht:",
     [["gast", "Einladung und Wunschzettel"], ["admin", "Verwaltung"]].map(([r, t]) => h("button", { class: "klein" + (demoRolle === r ? " an" : ""), onclick: () => { demoRolle = r; entwurf = null; geaendert = false; frage = null; meldung = null; state = demoState(); zeige(); } }, t)),
     demoRolle === "gast" && h("button", { class: "klein", onclick: async () => { meldung = null; if (demo.phase === "ausgelost") { demo.phase = "offen"; } else { demo.people.forEach(p => { p.status = p.status || "ja"; }); demo.targets = drawPairs(demo.people.map(p => p.id), verbotenAus(demo.people, demo.blocks), true); demo.phase = "ausgelost"; } state = demoState(); zeige(); } }, demo.phase === "ausgelost" ? "Zurück vor die Auslosung" : "So sieht das Aufdecken aus")));
-  if (!state) teile.push(h("div", { class: "karte" }, KEY && !meldung ? h("p", {}, "Einen Moment, die Wichtel suchen deine Einladung …")
+  if (PAUSE) teile.push(h("header", { class: "kopf" }, h("h1", {}, "Die Wichtel machen Pause")),
+    h("div", { class: "karte" }, h("p", {}, "Bis zum Herbst ist hier Ruhe. Ab 1. November geht es wieder los, dann bekommst du eine neue Einladung.")));
+  else if (!state) teile.push(h("div", { class: "karte" }, KEY && !meldung ? h("p", {}, "Einen Moment, die Wichtel suchen deine Einladung …")
     : [h("h2", {}, KEY ? "Das hat nicht geklappt" : "Hier fehlt dein Schlüssel"), h("p", {}, meldung ? meldung.text : "Öffne bitte den persönlichen Link aus deiner Einladungs-Mail.")]));
   else teile.push(...(state.role === "admin" ? ansichtAdmin(state) : ansichtPerson(state)));
   app.className = state && state.role === "admin" ? "breit" : "";
@@ -433,7 +439,7 @@ $("lichter").append(...Array.from({ length: Math.max(8, Math.round(innerWidth / 
 /* ---------- Start ---------- */
 (async function start() {
   if (DEMO) { state = demoState(); return zeige(); }
-  if (!KEY) return zeige();
+  if (!KEY || PAUSE) return zeige();
   $("toast").addEventListener("click", () => { $("toast").hidden = true; meldung = null; });
   let alt = null;
   try { alt = JSON.parse(localStorage.getItem("wichteln:" + KEY) || "null"); } catch (e) {}
