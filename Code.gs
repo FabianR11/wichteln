@@ -30,8 +30,25 @@ function einrichten() {
   if (!cfg.admin_schluessel) setze_('admin_schluessel', 'A' + schluessel_());
   // Löst einmal die Frage nach der Mail-Berechtigung aus:
   MailApp.getRemainingDailyQuota();
+  // Jeden Monatsersten um 9 Uhr nachsehen, ob November ist, und dann an das Wichteln erinnern:
+  const gibtEs = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'saisonErinnerung'; });
+  if (!gibtEs) ScriptApp.newTrigger('saisonErinnerung').timeBased().onMonthDay(1).atHour(9).create();
   Logger.log('Tabelle: ' + ss.getUrl());
   Logger.log('Fertig. Dein Verwaltungs-Schlüssel steht im Blatt "Einstellungen" in der Zeile admin_schluessel.');
+}
+
+/* ---------- Saison ---------- */
+function monat_() { return Number(Utilities.formatDate(new Date(), 'Europe/Vienna', 'M')); }
+
+// Läuft automatisch am 1. jedes Monats, schickt aber nur im November eine Mail.
+function saisonErinnerung() {
+  if (monat_() !== 11) return;
+  const cfg = einstellungen_();
+  if (!cfg.seite) return;
+  mail_(cfg, { name: 'du', email: Session.getEffectiveUser().getEmail(), schluessel: cfg.admin_schluessel },
+    'Es ist wieder Wichtel-Zeit', 'Zeit fürs Wichteln',
+    ['Der November ist da und die Wichtel-Seite ist wieder offen.',
+      'Klick in der Verwaltung auf „Neue Runde beginnen“, prüf Namen, Paare und den Tag der Bescherung und schick dann die Einladungen los.'], 'Zur Verwaltung');
 }
 
 /* ---------- Web-App ---------- */
@@ -70,6 +87,7 @@ function bearbeite_(req) {
 
 /* ---------- Teilnehmer ---------- */
 function teilnehmer_(req, cfg, leute, ich) {
+  if (monat_() < 11) throw new Error('Die Wichtel machen Pause. Ab 1. November geht es wieder los.');
   let msg = '';
   if (req.action === 'saveWish') {
     if (req.status) {
@@ -215,6 +233,15 @@ function verwaltung_(req, cfg, leute) {
       });
       msg = 'Ausgelost! ' + dabei.length + ' Mails sind unterwegs.';
     }
+  }
+
+  if (a === 'newRound') {
+    leute.forEach(function (p) {
+      p.status = ''; p.wunsch_da = ''; p.eingeladen_am = ''; p.erinnert_am = ''; p.wunsch_mail_am = ''; p.wunsch = ''; p.wichtelkind = '';
+    });
+    speicherePersonen_(leute);
+    setze_({ phase: 'offen', ausgelost_am: '', datum: Utilities.formatDate(new Date(), 'Europe/Vienna', 'yyyy') + '-12-24' });
+    msg = 'Neue Runde angelegt. Zusagen und Wunschzettel sind geleert, Namen und Paare sind geblieben. Prüf den Tag der Bescherung und schick die Einladungen los.';
   }
 
   if (a === 'reset') {
