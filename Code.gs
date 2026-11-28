@@ -8,6 +8,7 @@
 
 const BLATT_P = 'Personen';
 const BLATT_E = 'Einstellungen';
+const BLATT_V = 'Verlauf';
 const SPALTEN = ['id', 'name', 'email', 'gruppe', 'status', 'wunsch_da', 'eingeladen_am', 'erinnert_am',
   'wunsch_mail_am', 'schluessel', 'wunsch', 'wichtelkind', 'telefon'];
 
@@ -38,6 +39,7 @@ function einrichten() {
 }
 
 /* ---------- Saison ---------- */
+function jahr_() { return Number(Utilities.formatDate(new Date(), 'Europe/Vienna', 'yyyy')); }
 function monat_() { return Number(Utilities.formatDate(new Date(), 'Europe/Vienna', 'M')); }
 
 // Läuft automatisch am 1. jedes Monats, schickt aber nur im November eine Mail.
@@ -214,7 +216,11 @@ function verwaltung_(req, cfg, leute) {
     if (dabei.length < 3) throw new Error('Für eine Auslosung braucht es mindestens 3 Zusagen.');
     const verboten = verbotenAus_(dabei, JSON.parse(cfg.sperren || '[]'));
     const ids = dabei.map(function (p) { return p.id; });
-    const paare = drawPairs(ids, verboten, true) || drawPairs(ids, verboten, false);
+    // Wenn möglich zieht niemand dieselbe Person wie im Vorjahr.
+    const strenger = Object.assign({}, verboten);
+    const vorjahr = verlauf_(cfg, leute).filter(function (y) { return y.year === jahr_() - 1; })[0];
+    if (vorjahr) vorjahr.pairs.forEach(function (p) { strenger[p.gid + '>' + p.rid] = 1; });
+    const paare = drawPairs(ids, strenger, true) || drawPairs(ids, strenger, false) || drawPairs(ids, verboten, true) || drawPairs(ids, verboten, false);
     if (!paare) throw new Error('Mit diesen Sperren geht die Auslosung nicht auf. Nimm eine Sperre heraus.');
     if (a === 'check') {
       const ohne = dabei.filter(function (p) { return p.wunsch_da !== 'ja'; });
@@ -236,12 +242,14 @@ function verwaltung_(req, cfg, leute) {
   }
 
   if (a === 'newRound') {
+    const archiviert = archiviere_(cfg, leute);
     leute.forEach(function (p) {
       p.status = ''; p.wunsch_da = ''; p.eingeladen_am = ''; p.erinnert_am = ''; p.wunsch_mail_am = ''; p.wunsch = ''; p.wichtelkind = '';
     });
     speicherePersonen_(leute);
     setze_({ phase: 'offen', ausgelost_am: '', datum: Utilities.formatDate(new Date(), 'Europe/Vienna', 'yyyy') + '-12-24' });
-    msg = 'Neue Runde angelegt. Zusagen und Wunschzettel sind geleert, Namen und Paare sind geblieben. Prüf den Tag der Bescherung und schick die Einladungen los.';
+    msg = 'Neue Runde angelegt. Zusagen und Wunschzettel sind geleert, Namen und Paare sind geblieben. Prüf den Tag der Bescherung und schick die Einladungen los.'
+      + (archiviert ? ' Die Auslosung von ' + archiviert + ' steht jetzt unter „Frühere Jahre“.' : '');
   }
 
   if (a === 'reset') {
@@ -254,12 +262,57 @@ function verwaltung_(req, cfg, leute) {
   return {
     ok: true, msg: msg, art: art,
     state: {
-      role: 'admin', phase: cfg.phase, drawnAt: cfg.ausgelost_am, config: oeffentlich_(cfg), blocks: JSON.parse(cfg.sperren || '[]'),
+      role: 'admin', phase: cfg.phase, drawnAt: cfg.ausgelost_am, history: verlauf_(cfg, leute), config: oeffentlich_(cfg), blocks: JSON.parse(cfg.sperren || '[]'),
       people: leute.map(function (p) {
         return { id: p.id, name: p.name, email: p.email, phone: p.telefon, wa: whatsapp_(cfg, p), group: p.gruppe, status: p.status, hasWish: p.wunsch_da === 'ja', invitedAt: p.eingeladen_am, remindedAt: p.erinnert_am };
       })
     }
   };
+}
+
+/* ---------- Frühere Jahre ---------- */
+// Wer wen hatte, wird erst nach dem Jahreswechsel lesbar: vorher bleibt die Zuteilung verschlüsselt bei den Personen.
+function aktuellePaare_(leute) {
+  const aus = [];
+  leute.forEach(function (g) {
+    if (!g.wichtelkind) return;
+    let zid;
+    try { zid = entschluesseln_(g.wichtelkind, 'ziel:' + g.schluessel); } catch (e) { return; }
+    const z = leute.filter(function (p) { return p.id === zid; })[0];
+    if (z) aus.push({ gid: g.id, g: g.name, rid: z.id, r: z.name });
+  });
+  return aus;
+}
+function rundenJahr_(cfg) {
+  const j = Number(String(cfg.ausgelost_am || '').slice(0, 4));
+  return cfg.phase === 'ausgelost' && j && j < jahr_() ? j : 0;   // nur abgeschlossene Jahre
+}
+function verlauf_(cfg, leute) {
+  const jahre = {};
+  const sh = blatt_(BLATT_V);
+  if (sh) sh.getDataRange().getDisplayValues().slice(1).forEach(function (z) {
+    if (z[0]) (jahre[z[0]] = jahre[z[0]] || []).push({ gid: z[1], g: z[2], rid: z[3], r: z[4] });
+  });
+  const j = rundenJahr_(cfg);
+  if (j && !jahre[j]) jahre[j] = aktuellePaare_(leute);
+  return Object.keys(jahre).sort().reverse().map(function (k) { return { year: Number(k), pairs: jahre[k] }; });
+}
+// Schreibt die abgeschlossene Auslosung ins Blatt "Verlauf", bevor eine neue Runde sie löscht. Gibt das Jahr zurück.
+function archiviere_(cfg, leute) {
+  const j = rundenJahr_(cfg);
+  if (!j) return 0;
+  const paare = aktuellePaare_(leute);
+  if (!paare.length) return 0;
+  let sh = blatt_(BLATT_V);
+  if (!sh) {
+    sh = tabelle_().insertSheet(BLATT_V);
+    sh.appendRow(['jahr', 'geber_id', 'geber', 'empfaenger_id', 'empfaenger']); sh.setFrozenRows(1);
+    BLAETTER_[BLATT_V] = sh;
+  }
+  const schonDa = sh.getDataRange().getDisplayValues().some(function (z) { return z[0] === String(j); });
+  if (!schonDa) sh.getRange(sh.getLastRow() + 1, 1, paare.length, 5).setNumberFormat('@')
+    .setValues(paare.map(function (p) { return [String(j), p.gid, p.g, p.rid, p.r]; }));
+  return j;
 }
 
 /* ---------- Auslosung (gleiche Funktion wie auf der Seite) ---------- */
